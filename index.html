@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance Cross-Verification</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f2f1ec;color:#1a1a18;min-height:100vh;padding:2rem 1rem}
+.container{max-width:1100px;margin:0 auto}
+
+/* HEADER */
+.hdr{padding:0 0 1.2rem;border-bottom:1px solid #dddcd4;margin-bottom:1.5rem}
+.hdr h1{font-size:21px;font-weight:700;color:#1a1a18}
+.hdr p{font-size:13px;color:#777;margin-top:4px}
+
+/* UPLOAD */
+.upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+@media(max-width:580px){.upload-grid{grid-template-columns:1fr}}
+.upload-box{border:1.5px dashed #c5c4bc;border-radius:12px;padding:1.25rem;text-align:center;cursor:pointer;transition:all .15s;position:relative;background:#fff}
+.upload-box:hover{border-color:#888;background:#fafaf8}
+.upload-box.has-file{border-style:solid;border-color:#2e7d52;background:#f0faf4}
+.upload-box .icon{font-size:26px;margin-bottom:6px;display:block}
+.upload-box label{font-size:14px;font-weight:600;color:#1a1a18;display:block;cursor:pointer}
+.upload-box .sub{font-size:12px;color:#888;margin-top:3px}
+.upload-box input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.upload-box .fname{font-size:12px;color:#2e7d52;margin-top:6px;font-weight:600}
+
+/* HINT */
+.hint-box{font-size:12px;padding:.6rem .9rem;background:#e8f0fd;border:1px solid #b8d0f5;border-radius:8px;margin-bottom:1rem;color:#1a5cb5;line-height:1.7}
+
+/* MAPPING TOGGLE */
+.map-toggle{font-size:13px;color:#3b6fd4;cursor:pointer;margin-bottom:1rem;display:inline-block;user-select:none;font-weight:500}
+.map-card{display:none;margin-bottom:1.25rem;background:#fff;border:1px solid #e8e7e0;border-radius:10px;overflow:hidden}
+.map-card.open{display:block}
+.map-card table{width:100%;border-collapse:collapse;font-size:12px}
+.map-card th{text-align:left;padding:8px 12px;font-weight:600;font-size:11px;color:#888;background:#f8f8f5;border-bottom:1px solid #e8e7e0;text-transform:uppercase;letter-spacing:.3px}
+.map-card td{padding:7px 12px;border-bottom:1px solid #f0efea;color:#333}
+.map-card tr:last-child td{border-bottom:none}
+
+/* RUN BTN */
+.run-btn{width:100%;padding:12px;background:#1a1a18;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;color:#fff;transition:all .15s;margin-bottom:1.5rem}
+.run-btn:hover:not(:disabled){background:#333}
+.run-btn:disabled{opacity:.35;cursor:not-allowed}
+
+/* STATS */
+.stats-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:1.5rem}
+@media(max-width:700px){.stats-grid{grid-template-columns:repeat(3,1fr)}}
+.stat-card{background:#fff;border:1px solid #e8e7e0;border-radius:10px;padding:.8rem 1rem}
+.stat-card .sl{font-size:11px;color:#888;margin-bottom:3px;text-transform:uppercase;letter-spacing:.3px}
+.stat-card .sv{font-size:22px;font-weight:700;color:#1a1a18}
+.stat-card.ok .sv{color:#2e7d52}
+.stat-card.err .sv{color:#c0392b}
+.stat-card.warn .sv{color:#b7720a}
+.stat-card.info .sv{color:#1a6bb5}
+
+/* FILTER BAR */
+.filter-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem;background:#fff;border:1px solid #e8e7e0;border-radius:10px;padding:.75rem 1rem}
+.filter-bar select,.filter-bar input[type=text]{font-size:13px;padding:6px 10px;border:1px solid #d8d7cf;border-radius:7px;background:#fff;color:#1a1a18;outline:none;height:34px}
+.filter-bar select:focus,.filter-bar input:focus{border-color:#888}
+.dl-btn{margin-left:auto;padding:7px 16px;background:#1a1a18;border:none;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;color:#fff;white-space:nowrap;transition:all .15s;height:34px}
+.dl-btn:hover{background:#333}
+
+/* NAME GROUP CARD */
+.person-card{background:#fff;border:1px solid #e8e7e0;border-radius:12px;margin-bottom:1rem;overflow:hidden}
+.person-header{display:flex;align-items:center;gap:14px;padding:.9rem 1.1rem;cursor:pointer;user-select:none;transition:background .12s}
+.person-header:hover{background:#fafaf8}
+.person-avatar{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex-shrink:0;color:#fff}
+.person-info{flex:1;min-width:0}
+.person-name{font-size:15px;font-weight:600;color:#1a1a18}
+.person-meta{font-size:12px;color:#888;margin-top:2px}
+.person-pills{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.person-chevron{font-size:14px;color:#aaa;margin-left:8px;transition:transform .2s;flex-shrink:0}
+.person-body{display:none;border-top:1px solid #f0efea}
+.person-body.open{display:block}
+
+/* PER-PERSON TABLE */
+.ptbl{width:100%;border-collapse:collapse;font-size:13px}
+.ptbl th{text-align:left;padding:8px 12px;font-weight:600;font-size:11px;color:#888;border-bottom:1px solid #f0efea;background:#fafaf8;white-space:nowrap;text-transform:uppercase;letter-spacing:.3px}
+.ptbl td{padding:8px 12px;border-bottom:1px solid #f5f4ef;color:#1a1a18;vertical-align:middle}
+.ptbl tr:last-child td{border-bottom:none}
+.ptbl tr:hover td{background:#fafaf8}
+.ptbl .day-col{font-size:12px;color:#888;white-space:nowrap;font-variant-numeric:tabular-nums;width:36px;text-align:center}
+.ptbl .date-col{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+
+/* BADGES */
+.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap}
+.b-ok{background:#e6f5ec;color:#1e6e3e}
+.b-warn{background:#fef3e0;color:#935f00}
+.b-err{background:#fdecea;color:#a72020}
+.b-info{background:#e8f0fd;color:#1a5cb5}
+.b-gray{background:#f0efea;color:#666}
+.concat-pill{font-size:11px;font-weight:600;color:#555;background:#f0efea;padding:2px 7px;border-radius:4px;white-space:nowrap}
+
+/* SUMMARY ROW at bottom of each person */
+.person-summary{display:flex;gap:10px;flex-wrap:wrap;padding:.75rem 1.1rem;background:#fafaf8;border-top:1px solid #f0efea}
+.ps-item{font-size:12px;color:#666}
+.ps-item strong{color:#1a1a18}
+
+.empty{text-align:center;padding:3rem;color:#aaa;font-size:14px}
+#resultsArea{display:none}
+
+/* day-of-week colour stripe */
+.dow-sun{color:#c0392b;font-weight:700}
+.dow-sat{color:#3b6fd4;font-weight:700}
+.dow-week{color:#888}
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="hdr">
+  <h1>Attendance Cross-Verification</h1>
+  <p>Match key: Name + Employee No + Date &nbsp;·&nbsp; Results grouped by employee</p>
+</div>
+
+<div class="upload-grid">
+  <div class="upload-box" id="box1">
+    <span class="icon">📋</span>
+    <label>Our Attendance File</label>
+    <div class="sub">CSV or Excel (.csv, .xlsx)</div>
+    <input type="file" accept=".csv,.xlsx,.xls" onchange="handleFile(this,'our')">
+    <div class="fname" id="fname1"></div>
+  </div>
+  <div class="upload-box" id="box2">
+    <span class="icon">🏢</span>
+    <label>HR Attendance File</label>
+    <div class="sub">CSV or Excel (.csv, .xlsx)</div>
+    <input type="file" accept=".csv,.xlsx,.xls" onchange="handleFile(this,'hr')">
+    <div class="fname" id="fname2"></div>
+  </div>
+</div>
+
+<div class="hint-box">
+  🔑 <strong>Match key:</strong> Name + Employee No + Attendance Date &nbsp;|&nbsp;
+  ⚙️ <strong>HR logic:</strong> Session1 + Session2 concatenated (PP, OFFOFF, LOPLOP …)
+</div>
+
+<span class="map-toggle" id="mapToggle" onclick="toggleMap()">▶ Show mapping rules</span>
+<div class="map-card" id="mapCard">
+  <table>
+    <thead><tr><th>HR Concat (S1+S2)</th><th>Our Status</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>PP</td><td>PRESENT · 1 Hr Per MORN · 2 Hr Per MORN</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>OFFOFF</td><td>SUNDAY · 3rd Saturday Week off</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>CLCL</td><td>CASUAL LEAVE</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>COFCOF</td><td>COMP-OFF</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>WFHWFH</td><td>WFH</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>LOPLOP</td><td>L.O.P.</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>SLSL</td><td>SICK LEAVE</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>AA</td><td>Any (not in GretyHr)</td><td><span class="badge b-info">Info</span></td></tr>
+      <tr><td>CLP · COFP · LOPP</td><td>SESSION_01 LEAVE</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>PCOF · PCL · PLOP · SLP · PSL</td><td>SESSION_02 LEAVE</td><td><span class="badge b-ok">OK</span></td></tr>
+      <tr><td>CLCOF · COFCL · COFLOP · LOPCOF · SLLOP · LOPSL</td><td>Check Remarks</td><td><span class="badge b-warn">Check Remarks</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<button class="run-btn" id="runBtn" onclick="runVerification()" disabled>⚡ Compare Attendance Records</button>
+
+<div id="resultsArea">
+  <div class="stats-grid" id="statsGrid"></div>
+
+  <div class="filter-bar">
+    <input type="text" placeholder="🔍 Search employee name..." oninput="applyFilters()" id="fSearch" style="min-width:180px">
+    <select onchange="applyFilters()" id="fResult">
+      <option value="">All Results</option>
+      <option value="OK">✅ OK</option>
+      <option value="MISMATCH">❌ Mismatch</option>
+      <option value="CHECK_REMARKS">⚠️ Check Remarks</option>
+      <option value="MISSING_HR">Missing in HR</option>
+      <option value="MISSING_OUR">Missing in Ours</option>
+    </select>
+    <select onchange="applyFilters()" id="fEmp"><option value="">All Employees</option></select>
+    <button class="dl-btn" onclick="downloadExcel()">⬇ Download Excel</button>
+  </div>
+
+  <div id="personCards"></div>
+  <div id="emptyMsg" class="empty" style="display:none">No records match your filters.</div>
+</div>
+
+</div><!-- /container -->
+<script>
+let ourData=[], hrData=[], allResults=[], personGroups=[];
+
+/* ══ Mapping table ══ */
+const HR_MAP={
+  'PP':      {codes:['PRESENT','1 HR PER MORN','2 HR PER MORN','1 HR PER EVE','2 HR PER EVE'],action:'ok'},
+  'OFFOFF':  {codes:['SUNDAY','3RD SATURDAY WEEK OFF','HOLIDAY','WEEK OFF'],action:'ok'},
+  'CLCL':    {codes:['CASUAL LEAVE'],action:'ok'},
+  'COFCOF':  {codes:['COMP-OFF','COMP OFF','COMPOFF'],action:'ok'},
+  'WFHWFH':  {codes:['WFH'],action:'ok'},
+  'LOPLOP':  {codes:['L.O.P.','LOP'],action:'ok'},
+  'SLSL':    {codes:['SICK LEAVE'],action:'ok'},
+  'AA':      {codes:['*'],action:'info'},
+  'CLP':     {codes:['SESSION_01 LEAVE'],action:'ok'},
+  'COFP':    {codes:['SESSION_01 LEAVE'],action:'ok'},
+  'LOPP':    {codes:['SESSION_01 LEAVE'],action:'ok'},
+  'PCOF':    {codes:['SESSION_02 LEAVE'],action:'ok'},
+  'PCL':     {codes:['SESSION_02 LEAVE'],action:'ok'},
+  'PLOP':    {codes:['SESSION_02 LEAVE'],action:'ok'},
+  'SLP':     {codes:['SESSION_02 LEAVE'],action:'ok'},
+  'PSL':     {codes:['SESSION_02 LEAVE'],action:'ok'},
+  'CLCOF':   {codes:['SESSION_01 LEAVE','SESSION_02 LEAVE'],action:'check'},
+  'COFCL':   {codes:['SESSION_01 LEAVE','SESSION_02 LEAVE'],action:'check'},
+  'COFLOP':  {codes:['SESSION_01 LEAVE','SESSION_02 LEAVE'],action:'check'},
+  'LOPCOF':  {codes:['SESSION_01 LEAVE','SESSION_02 LEAVE'],action:'check'},
+  'SLLOP':   {codes:['SESSION_01 LEAVE','SESSION_02 LEAVE'],action:'check'},
+  'LOPSL':   {codes:['SESSION_01 LEAVE','SESSION_02 LEAVE'],action:'check'},
+};
+
+/* ══ Avatar colours ══ */
+const AVATARCOLS=['#3b6fd4','#2e7d52','#c0392b','#b7720a','#7b3fa0','#1a7a8a','#c05000','#5a6e1a','#8a3060','#2a6080','#6a4a20'];
+function avatarColor(i){ return AVATARCOLS[i % AVATARCOLS.length]; }
+function initials(name){ return name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase(); }
+
+/* ══ Day of week ══ */
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function dowLabel(dateStr){
+  const [y,m,d]=dateStr.split('-').map(Number);
+  const dow=new Date(y,m-1,d).getDay();
+  return {label:DAYS[dow], cls: dow===0?'dow-sun':dow===6?'dow-sat':'dow-week'};
+}
+
+function toggleMap(){
+  const c=document.getElementById('mapCard');
+  c.classList.toggle('open');
+  document.getElementById('mapToggle').textContent=c.classList.contains('open')?'▼ Hide mapping rules':'▶ Show mapping rules';
+}
+
+/* ══ Date normalise — LOCAL time (no UTC shift) ══ */
+function normalizeDate(d){
+  if(!d && d!==0) return '';
+  const s=String(d).trim();
+  // Excel serial number -> HR file dates (e.g. 46054 = 2026-02-01)
+  const n=Number(s);
+  if(!isNaN(n) && n>40000 && !s.includes('/')){
+    const dt=new Date(Date.UTC(1899,11,30)+n*86400000);
+    return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0')+'-'+String(dt.getUTCDate()).padStart(2,'0');
+  }
+  // M/D/YYYY text string -> Our file format (e.g. "2/1/2026")
+  const m1=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(m1) return m1[3]+'-'+m1[1].padStart(2,'0')+'-'+m1[2].padStart(2,'0');
+  // Already YYYY-MM-DD
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return s;
+}
+
+/* ══ Column finder ══ */
+function nh(s){ return String(s||'').replace(/\s+/g,' ').trim().toLowerCase(); }
+function findCol(row,cands){
+  const keys=Object.keys(row);
+  for(const c of cands){ const cn=nh(c); for(const k of keys) if(nh(k)===cn) return k; }
+  for(const c of cands){ const cn=nh(c).replace(/\s/g,''); for(const k of keys){ const kn=nh(k).replace(/\s/g,''); if(kn.includes(cn)||cn.includes(kn)) return k; }}
+  return null;
+}
+function gv(row,col){
+  if(!col||row[col]===undefined||row[col]===null) return '';
+  return String(row[col]).trim();
+}
+
+/* ══ File load ══ */
+function handleFile(input,type){
+  const file=input.files[0]; if(!file) return;
+  document.getElementById(type==='our'?'box1':'box2').classList.add('has-file');
+  document.getElementById(type==='our'?'fname1':'fname2').textContent='✓ '+file.name;
+  const ext=file.name.split('.').pop().toLowerCase();
+  const reader=new FileReader();
+  reader.onload=e=>{
+    let rows=[];
+    if(ext==='csv') rows=Papa.parse(e.target.result,{header:true,skipEmptyLines:true}).data;
+    else{
+      const wb=XLSX.read(e.target.result,{type:'binary',raw:true});
+      for(const sn of wb.SheetNames){ const c=XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:'',raw:true}); if(c.length){rows=c;break;} }
+    }
+    if(type==='our') ourData=rows; else hrData=rows;
+    checkReady();
+  };
+  ext==='csv'?reader.readAsText(file):reader.readAsBinaryString(file);
+}
+function checkReady(){ document.getElementById('runBtn').disabled=!(ourData.length&&hrData.length); }
+
+/* ══ Build maps ══ */
+function getOurCols(r){ return {
+  nameCol:   findCol(r,['Name','Employee Name']),
+  idCol:     findCol(r,['Employee No','Employee  No','EmployeeNo','Emp No','Emp ID','Employee ID']),
+  dateCol:   findCol(r,['Attendance Date','AttendanceDate','Date']),
+  statusCol: findCol(r,['Session1  Status & Session2  Status','Session1 Status & Session2 Status','Status','status']),
+  remCol:    findCol(r,['Remarks','Remark','Notes']),
+};}
+function getHRCols(r){ return {
+  nameCol: findCol(r,['Name','Employee Name']),
+  idCol:   findCol(r,['Employee No','Employee  No','EmployeeNo','Emp No','Emp ID','Employee ID']),
+  dateCol: findCol(r,['Attendance Date','AttendanceDate','Date']),
+  s1Col:   findCol(r,['Session1  Status','Session1 Status','Session1Status','Session1','S1']),
+  s2Col:   findCol(r,['Session2  Status','Session2 Status','Session2Status','Session2','S2']),
+};}
+
+function buildOurMap(){
+  if(!ourData.length) return {};
+  const c=getOurCols(ourData[0]); const map={};
+  for(const r of ourData){
+    const name=gv(r,c.nameCol), empno=gv(r,c.idCol).toUpperCase();
+    const date=normalizeDate(gv(r,c.dateCol));
+    if(!name||!empno||!date) continue;
+    map[`${name}|${empno}|${date}`]={name,empno,date,status:gv(r,c.statusCol),remarks:gv(r,c.remCol)};
+  }
+  return map;
+}
+function buildHRMap(){
+  if(!hrData.length) return {};
+  const c=getHRCols(hrData[0]); const map={};
+  for(const r of hrData){
+    const name=gv(r,c.nameCol), empno=gv(r,c.idCol).toUpperCase();
+    const date=normalizeDate(gv(r,c.dateCol));
+    if(!name||!empno||!date) continue;
+    map[`${name}|${empno}|${date}`]={name,empno,date,s1:gv(r,c.s1Col),s2:gv(r,c.s2Col)};
+  }
+  return map;
+}
+
+/* ══ Compare ══ */
+
+// Map Remarks text → HR concat key (for PHONE INTIMATION comparison)
+function remarkToHRConcat(rem){
+  if(!rem) return '';
+  const u=rem.trim().toUpperCase();
+  // Full-day leaves
+  if(u==='LOP'||u==='L.O.P.'||u==='L O P')               return 'LOPLOP';
+  if(u==='CASUAL LEAVE'||u==='CL')                        return 'CLCL';
+  if(u==='SICK LEAVE'||u==='SL')                          return 'SLSL';
+  if(u==='WFH')                                           return 'WFHWFH';
+  if(u==='COMP-OFF'||u==='COMP OFF'||u==='COF'||u==='COMPOFF') return 'COFCOF';
+  if(u==='PRESENT'||u==='P')                              return 'PP';
+  // Session leaves
+  if(u==='SESSION_01 LEAVE'||u==='SESSION 01 LEAVE')      return 'SESSION_01';
+  if(u==='SESSION_02 LEAVE'||u==='SESSION 02 LEAVE')      return 'SESSION_02';
+  return '';
+}
+
+// Map remarks text → label for display
+function remarkToLabel(rem){
+  if(!rem) return '';
+  const u=rem.trim().toUpperCase();
+  if(u==='LOP'||u==='L.O.P.') return 'L.O.P.';
+  if(u==='CASUAL LEAVE'||u==='CL') return 'Casual Leave';
+  if(u==='SICK LEAVE'||u==='SL') return 'Sick Leave';
+  if(u==='WFH') return 'WFH';
+  if(u==='COMP-OFF'||u==='COMP OFF'||u==='COF') return 'Comp-Off';
+  if(u==='PRESENT'||u==='P') return 'Present';
+  return rem;
+}
+
+function compareRecords(ourStatus,s1,s2,remarks){
+  const concat=(s1+s2).toUpperCase().replace(/\s/g,'');
+  const ourUp=ourStatus.trim().toUpperCase();
+
+  // ── PHONE INTIMATION: compare Remarks directly against HR concat ──
+  if(ourUp==='PHONE INTIMATION'){
+    const rem=(remarks||'').trim();
+    if(!rem){
+      return {res:'CHECK_REMARKS',note:'Phone Intimation — Remarks is empty, cannot verify',badge:'b-warn'};
+    }
+    const expectedConcat=remarkToHRConcat(rem);
+    if(!expectedConcat){
+      return {res:'CHECK_REMARKS',note:`Phone Intimation — Remarks "${rem}" not recognised, verify manually`,badge:'b-warn'};
+    }
+    if(concat===expectedConcat){
+      return {res:'OK',note:`Phone Intimation — Remarks "${rem}" matches HR (${concat})`,badge:'b-ok'};
+    } else {
+      return {res:'MISMATCH',note:`Phone Intimation — Remarks "${rem}" expects HR "${expectedConcat}" but HR shows "${concat}"`,badge:'b-err'};
+    }
+  }
+
+  // ── Standard comparison ──
+  const rule=HR_MAP[concat];
+  if(!rule) return {res:'MISMATCH',note:`Unknown HR combo "${concat}" vs Ours "${ourStatus}"`,badge:'b-err'};
+  if(rule.action==='info') return {res:'OK',note:'Absent (AA) — not in GretyHr',badge:'b-info'};
+  if(rule.action==='check'){
+    if(rule.codes.some(c=>ourUp===c.toUpperCase()))
+      return {res:'OK',note:`Remarks confirm — ${concat}`,badge:'b-ok'};
+    return {res:'CHECK_REMARKS',note:`HR: ${concat} — verify remarks match leave type`,badge:'b-warn'};
+  }
+  if(rule.codes.some(c=>ourUp===c.toUpperCase()))
+    return {res:'OK',note:'',badge:'b-ok'};
+  return {res:'MISMATCH',note:`HR "${concat}" expects "${rule.codes[0]}" but Ours "${ourStatus}"`,badge:'b-err'};
+}
+
+/* ══ MAIN ══ */
+function runVerification(){
+  const ourMap=buildOurMap(), hrMap=buildHRMap();
+  const allKeys=new Set([...Object.keys(ourMap),...Object.keys(hrMap)]);
+  const results=[];
+  for(const key of allKeys){
+    const our=ourMap[key], hr=hrMap[key];
+    const [name,empno,date]=key.split('|');
+    const hrConcat=hr?(hr.s1+hr.s2).toUpperCase().replace(/\s/g,''):'—';
+    if(!our&&hr){
+      results.push({date,name,empno,ourStatus:'—',ourRemarks:'',hrS1:hr.s1,hrS2:hr.s2,hrConcat,res:'MISSING_OUR',note:'Record in HR file only',badge:'b-warn'});
+    } else if(our&&!hr){
+      results.push({date,name,empno,ourStatus:our.status,ourRemarks:our.remarks,hrS1:'—',hrS2:'—',hrConcat:'—',res:'MISSING_HR',note:'Record in Our file only',badge:'b-info'});
+    } else {
+      const {res,note,badge}=compareRecords(our.status,hr.s1,hr.s2,our.remarks);
+      results.push({date,name,empno,ourStatus:our.status,ourRemarks:our.remarks,hrS1:hr.s1,hrS2:hr.s2,hrConcat,res,note,badge});
+    }
+  }
+  results.sort((a,b)=>a.name!==b.name?a.name.localeCompare(b.name):a.date.localeCompare(b.date));
+  allResults=results;
+
+  // Group by person
+  const groups={};
+  for(const r of results){
+    if(!groups[r.name]) groups[r.name]={name:r.name,empno:r.empno,rows:[]};
+    groups[r.name].rows.push(r);
+  }
+  personGroups=Object.values(groups).sort((a,b)=>a.name.localeCompare(b.name));
+
+  buildStats(results);
+  buildEmpFilter();
+  renderCards(personGroups);
+  document.getElementById('resultsArea').style.display='block';
+  document.getElementById('resultsArea').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* ══ Stats ══ */
+function buildStats(rows){
+  const ok=rows.filter(r=>r.res==='OK').length;
+  const mm=rows.filter(r=>r.res==='MISMATCH').length;
+  const cr=rows.filter(r=>r.res==='CHECK_REMARKS').length;
+  const mi=rows.filter(r=>r.res.startsWith('MISSING')).length;
+  const rate=rows.length?Math.round(ok/rows.length*100):0;
+  document.getElementById('statsGrid').innerHTML=`
+    <div class="stat-card"><div class="sl">Total</div><div class="sv">${rows.length}</div></div>
+    <div class="stat-card ok"><div class="sl">Matched OK</div><div class="sv">${ok}<span style="font-size:13px;font-weight:400;color:#888"> (${rate}%)</span></div></div>
+    <div class="stat-card err"><div class="sl">Mismatch</div><div class="sv">${mm}</div></div>
+    <div class="stat-card warn"><div class="sl">Check Remarks</div><div class="sv">${cr}</div></div>
+    <div class="stat-card info"><div class="sl">Missing</div><div class="sv">${mi}</div></div>`;
+}
+
+/* ══ Filters ══ */
+function buildEmpFilter(){
+  const sel=document.getElementById('fEmp');
+  sel.innerHTML='<option value="">All Employees</option>'+
+    personGroups.map(g=>`<option value="${g.name}">${g.name}</option>`).join('');
+}
+
+function applyFilters(){
+  const search=document.getElementById('fSearch').value.toLowerCase();
+  const result=document.getElementById('fResult').value;
+  const emp=document.getElementById('fEmp').value;
+
+  const filtered=personGroups.map(g=>{
+    if(emp&&g.name!==emp) return null;
+    if(search&&!g.name.toLowerCase().includes(search)&&!g.empno.toLowerCase().includes(search)) return null;
+    const rows=result?g.rows.filter(r=>r.res===result):g.rows;
+    if(!rows.length) return null;
+    return {...g,rows};
+  }).filter(Boolean);
+
+  renderCards(filtered);
+}
+
+/* ══ RENDER PERSON CARDS ══ */
+const resLabel={OK:'OK',MISMATCH:'Mismatch',MISSING_HR:'Missing in HR',MISSING_OUR:'Missing in Ours',CHECK_REMARKS:'Check Remarks'};
+
+function renderCards(groups){
+  const container=document.getElementById('personCards');
+  const empty=document.getElementById('emptyMsg');
+  if(!groups.length){ container.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+
+  container.innerHTML=groups.map((g,gi)=>{
+    const ok=g.rows.filter(r=>r.res==='OK').length;
+    const mm=g.rows.filter(r=>r.res==='MISMATCH').length;
+    const cr=g.rows.filter(r=>r.res==='CHECK_REMARKS').length;
+    const mi=g.rows.filter(r=>r.res.startsWith('MISSING')).length;
+    const total=g.rows.length;
+    const rate=Math.round(ok/total*100);
+    const color=avatarColor(gi);
+
+    // Summary pills for header
+    let pills='';
+    if(mm) pills+=`<span class="badge b-err">${mm} Mismatch</span>`;
+    if(cr) pills+=`<span class="badge b-warn">${cr} Check</span>`;
+    if(mi) pills+=`<span class="badge b-info">${mi} Missing</span>`;
+    if(!mm&&!cr&&!mi) pills+=`<span class="badge b-ok">All OK</span>`;
+
+    // Table rows
+    const trows=g.rows.map(r=>{
+      const {label:dowLbl,cls:dowCls}=dowLabel(r.date);
+      const dayNum=r.date.slice(8); // DD
+      return `<tr>
+        <td class="day-col"><span class="${dowCls}">${dayNum}</span></td>
+        <td class="date-col" style="color:#888;font-size:12px">${r.date}</td>
+        <td class="date-col"><span class="${dowCls}" style="font-size:11px">${dowLbl}</span></td>
+        <td>${r.ourStatus}</td>
+        <td style="color:#888;font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.ourRemarks||''}">${r.ourRemarks||''}</td>
+        <td style="font-size:12px">${r.hrS1||'—'}</td>
+        <td style="font-size:12px">${r.hrS2||'—'}</td>
+        <td><span class="concat-pill">${r.hrConcat||'—'}</span></td>
+        <td><span class="badge ${r.badge||'b-gray'}">${resLabel[r.res]||r.res}</span></td>
+        <td style="color:#888;font-size:12px;max-width:180px">${r.note||''}</td>
+      </tr>`;
+    }).join('');
+
+    return `
+    <div class="person-card" id="pc_${gi}">
+      <div class="person-header" onclick="toggleCard(${gi})">
+        <div class="person-avatar" style="background:${color}">${initials(g.name)}</div>
+        <div class="person-info">
+          <div class="person-name">${g.name}</div>
+          <div class="person-meta">${g.empno} &nbsp;·&nbsp; ${total} days &nbsp;·&nbsp; ${rate}% OK</div>
+        </div>
+        <div class="person-pills">${pills}</div>
+        <div class="person-chevron" id="chev_${gi}">▼</div>
+      </div>
+      <div class="person-body open" id="pb_${gi}">
+        <div style="overflow-x:auto">
+          <table class="ptbl">
+            <thead>
+              <tr>
+                <th>Day</th><th>Date</th><th>DOW</th>
+                <th>Our Status</th><th>Remarks</th>
+                <th>HR S1</th><th>HR S2</th><th>Concat</th>
+                <th>Result</th><th>Note</th>
+              </tr>
+            </thead>
+            <tbody>${trows}</tbody>
+          </table>
+        </div>
+        <div class="person-summary">
+          <div class="ps-item">Total: <strong>${total}</strong></div>
+          <div class="ps-item" style="color:#2e7d52">✅ OK: <strong>${ok}</strong></div>
+          ${mm?`<div class="ps-item" style="color:#c0392b">❌ Mismatch: <strong>${mm}</strong></div>`:''}
+          ${cr?`<div class="ps-item" style="color:#b7720a">⚠️ Check: <strong>${cr}</strong></div>`:''}
+          ${mi?`<div class="ps-item" style="color:#1a6bb5">Missing: <strong>${mi}</strong></div>`:''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleCard(i){
+  const body=document.getElementById(`pb_${i}`);
+  const chev=document.getElementById(`chev_${i}`);
+  const open=body.classList.toggle('open');
+  chev.style.transform=open?'':'rotate(-90deg)';
+}
+
+/* ══ Download Excel ══ */
+function downloadExcel(){
+  if(!allResults.length) return;
+  const wb=XLSX.utils.book_new();
+  const toRow=r=>({'Name':r.name,'Employee No':r.empno,'Date':r.date,
+    'Our Status':r.ourStatus,'Our Remarks':r.ourRemarks,
+    'HR S1':r.hrS1,'HR S2':r.hrS2,'HR Concat':r.hrConcat,
+    'Result':resLabel[r.res]||r.res,'Note':r.note});
+  const cols=[{wch:22},{wch:12},{wch:12},{wch:25},{wch:25},{wch:10},{wch:10},{wch:10},{wch:18},{wch:50}];
+
+  // Sheet 1: All records (sorted name then date)
+  const ws1=XLSX.utils.json_to_sheet(allResults.map(toRow));
+  ws1['!cols']=cols;
+  XLSX.utils.book_append_sheet(wb,ws1,'All Records');
+
+  // Sheet 2: Needs Action
+  const na=allResults.filter(r=>r.res==='MISMATCH'||r.res==='CHECK_REMARKS'||r.res==='MISSING_OUR');
+  if(na.length){
+    const ws2=XLSX.utils.json_to_sheet(na.map(toRow));
+    ws2['!cols']=cols;
+    XLSX.utils.book_append_sheet(wb,ws2,'Needs Action');
+  }
+
+  // Sheet 3: Per-person summary
+  const summary=personGroups.map(g=>({
+    'Name':g.name,'Employee No':g.empno,
+    'Total Days':g.rows.length,
+    'OK':g.rows.filter(r=>r.res==='OK').length,
+    'Mismatch':g.rows.filter(r=>r.res==='MISMATCH').length,
+    'Check Remarks':g.rows.filter(r=>r.res==='CHECK_REMARKS').length,
+    'Missing':g.rows.filter(r=>r.res.startsWith('MISSING')).length,
+    'Match %':Math.round(g.rows.filter(r=>r.res==='OK').length/g.rows.length*100)+'%',
+  }));
+  const ws3=XLSX.utils.json_to_sheet(summary);
+  ws3['!cols']=[{wch:22},{wch:12},{wch:12},{wch:8},{wch:10},{wch:14},{wch:10},{wch:10}];
+  XLSX.utils.book_append_sheet(wb,ws3,'Employee Summary');
+
+  // Sheet 4: Overall summary
+  const ok=allResults.filter(r=>r.res==='OK').length;
+  const ws4=XLSX.utils.json_to_sheet([
+    {Metric:'Total Records',        Count:allResults.length},
+    {Metric:'Matched OK',           Count:ok},
+    {Metric:'Match Rate %',         Count:Math.round(ok/allResults.length*100)+'%'},
+    {Metric:'Mismatches',           Count:allResults.filter(r=>r.res==='MISMATCH').length},
+    {Metric:'Check Remarks',        Count:allResults.filter(r=>r.res==='CHECK_REMARKS').length},
+    {Metric:'Missing in HR',        Count:allResults.filter(r=>r.res==='MISSING_HR').length},
+    {Metric:'Missing in Our File',  Count:allResults.filter(r=>r.res==='MISSING_OUR').length},
+  ]);
+  ws4['!cols']=[{wch:22},{wch:14}];
+  XLSX.utils.book_append_sheet(wb,ws4,'Summary');
+
+  XLSX.writeFile(wb,'attendance_verification.xlsx');
+}
+</script>
+</body>
+</html>
